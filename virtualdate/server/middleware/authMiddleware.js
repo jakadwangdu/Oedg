@@ -41,6 +41,8 @@ const protect = async (req, res, next) => {
       };
       return next();
     }
+
+    return res.status(401).json({ message: 'Session expired or user not found. Please sign in again.' });
   } catch (error) {
     return res.status(401).json({ message: 'Not authorized, token failed' });
   }

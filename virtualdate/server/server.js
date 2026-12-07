@@ -2,10 +2,12 @@ const express = require('express');
 const http = require('http');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const mongoose = require('mongoose');
+const path = require('path');
 const connectDB = require('./config/db');
 const { initSocket } = require('./socket');
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 // Connect to MongoDB
 connectDB();
@@ -20,6 +22,8 @@ initSocket(server);
 app.use(cors({
   origin: (origin, callback) => callback(null, true),
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -62,9 +66,24 @@ app.use('/api/rooms', require('./routes/roomRoutes'));
 app.use('/api/agora', require('./routes/agoraRoutes'));
 app.use('/api/inquiries', rateLimiter(15, 60000), require('./routes/inquiryRoutes'));
 
+// Root endpoint
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'Oedg Backend API',
+    health: '/api/health',
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Health check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    uptime: Math.round(process.uptime()),
+    database: mongoose.connection.readyState === 1 ? 'mongodb' : 'local',
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // Error handler

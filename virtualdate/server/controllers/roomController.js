@@ -45,21 +45,47 @@ const createRoom = async (req, res) => {
   }
 };
 
-// @desc    Get room by roomId
+// @desc    Get room by roomId (auto-provisions instant room-* rooms if accessed directly)
 // @route   GET /api/rooms/:roomId
 const getRoom = async (req, res) => {
   try {
+    const { roomId } = req.params;
     let room = null;
     if (isMongooseConnected()) {
       try {
-        room = await Room.findOne({ roomId: req.params.roomId }).populate('createdBy', 'username avatar');
+        room = await Room.findOne({ roomId }).populate('createdBy', 'username avatar');
       } catch (dbErr) {
         console.warn('Mongoose getRoom failed, checking local DB:', dbErr.message);
       }
     }
 
     if (!room) {
-      room = LocalDb.getRoom(req.params.roomId);
+      room = LocalDb.getRoom(roomId);
+    }
+
+    // Auto-provision instant meeting rooms triggered from the landing page CTA or instant links
+    if (!room && /^room-[a-z0-9_-]{4,32}$/i.test(roomId)) {
+      const instantName = `Focus Space (${roomId.replace(/^room-/i, '').slice(0, 6)})`;
+      if (isMongooseConnected()) {
+        try {
+          room = await Room.create({
+            roomId,
+            name: instantName,
+            password: '',
+            createdBy: 'instant',
+          });
+        } catch (dbErr) {
+          console.warn('Mongoose instant room create failed, using LocalDb:', dbErr.message);
+        }
+      }
+      if (!room) {
+        room = LocalDb.createRoom({
+          roomId,
+          name: instantName,
+          password: '',
+          createdBy: 'instant',
+        });
+      }
     }
 
     if (!room) return res.status(404).json({ message: 'Room not found' });
@@ -172,7 +198,7 @@ const getRoomMessages = async (req, res) => {
         ? { _id: m.sender._id, username: m.sender.username, avatar: m.sender.avatar || '' }
         : {
             _id: m.sender?._id || m.sender || 'unknown',
-            username: m.senderName || m.sender?.username || 'Partner',
+            username: m.senderName || m.sender?.username || 'Teammate',
             avatar: m.senderAvatar || m.sender?.avatar || '',
           };
 

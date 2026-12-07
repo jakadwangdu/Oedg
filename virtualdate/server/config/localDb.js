@@ -111,12 +111,16 @@ const LocalDb = {
   },
 
   // ROOMS
-  createRoom: ({ name, createdBy, password }) => {
+  createRoom: ({ roomId, name, createdBy, password }) => {
     const rooms = readJSON(ROOMS_FILE);
+    const id = roomId || uuidv4();
+    const existing = rooms.find((r) => r.roomId === id);
+    if (existing) return existing;
+
     const newRoom = {
-      roomId: uuidv4(),
-      name,
-      createdBy,
+      roomId: id,
+      name: name || 'Focus Meeting Room',
+      createdBy: createdBy || 'instant',
       password: password && password.trim() ? password.trim() : '',
       currentActivity: 'movie',
       movieState: { url: '', playing: false, currentTime: 0 },
@@ -137,11 +141,43 @@ const LocalDb = {
 
   updateRoom: (roomId, updates) => {
     const rooms = readJSON(ROOMS_FILE);
-    const idx = rooms.findIndex((r) => r.roomId === roomId);
-    if (idx === -1) return null;
-    rooms[idx] = { ...rooms[idx], ...updates };
+    let idx = rooms.findIndex((r) => r.roomId === roomId);
+    if (idx === -1) {
+      if (!/^room-[a-z0-9_-]{4,32}$/i.test(roomId || '')) return null;
+      const created = {
+        roomId,
+        name: 'Instant Focus Room',
+        createdBy: 'instant',
+        password: '',
+        currentActivity: 'movie',
+        movieState: { url: '', playing: false, currentTime: 0 },
+        musicState: { videoId: '', title: '', playing: false, currentTime: 0, url: '' },
+        whiteboardState: { canvasJSON: '' },
+        gameState: { url: '', type: 'embed' },
+        createdAt: new Date().toISOString(),
+      };
+      rooms.push(created);
+      idx = rooms.length - 1;
+    }
+
+    const room = { ...rooms[idx] };
+    for (const [key, value] of Object.entries(updates || {})) {
+      if (key.includes('.')) {
+        const parts = key.split('.');
+        let cursor = room;
+        for (let i = 0; i < parts.length - 1; i++) {
+          cursor[parts[i]] = cursor[parts[i]] && typeof cursor[parts[i]] === 'object' ? { ...cursor[parts[i]] } : {};
+          cursor = cursor[parts[i]];
+        }
+        cursor[parts[parts.length - 1]] = value;
+      } else {
+        room[key] = value;
+      }
+    }
+
+    rooms[idx] = room;
     writeJSON(ROOMS_FILE, rooms);
-    return rooms[idx];
+    return room;
   },
 
   getUserRooms: (userId) => {

@@ -28,6 +28,11 @@ export default function DashboardPage() {
       const { data } = await api.get('/rooms');
       setRooms(data);
     } catch (e) {
+      if (e.response?.status === 401) {
+        logout();
+        navigate('/login');
+        return;
+      }
       console.error(e);
     } finally {
       setLoading(false);

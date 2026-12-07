@@ -13,9 +13,8 @@ const roomSchema = new mongoose.Schema({
     maxlength: 60,
   },
   createdBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true,
+    type: mongoose.Schema.Types.Mixed,
+    required: false,
   },
   password: {
     type: String,
@@ -23,7 +22,7 @@ const roomSchema = new mongoose.Schema({
   },
   currentActivity: {
     type: String,
-    enum: ['chat', 'movie', 'music', 'whiteboard', 'games'],
+    enum: ['chat', 'movie', 'music', 'whiteboard', 'games', 'call'],
     default: 'chat',
   },
   movieState: {

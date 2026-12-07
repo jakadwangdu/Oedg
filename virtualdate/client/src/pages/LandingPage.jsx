@@ -15,7 +15,7 @@ export default function LandingPage() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
-  const { latency, isOnline, encryption, serverStorage, status } = useLiveTelemetry();
+  const { latency, isOnline, backendStatus } = useLiveTelemetry();
 
   // Initialize Lenis smooth scroll
   useSmoothScroll(true);
@@ -73,12 +73,18 @@ export default function LandingPage() {
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                background: isOnline ? '#10b981' : '#f59e0b',
-                boxShadow: isOnline ? '0 0 8px #10b981' : 'none',
+                background: !isOnline ? '#ef4444' : backendStatus === 'online' ? '#10b981' : '#f59e0b',
+                boxShadow: isOnline && backendStatus === 'online' ? '0 0 8px #10b981' : 'none',
                 display: 'inline-block',
               }}
             />
-            <span>Edge: {latency}</span>
+            <span>
+              {backendStatus === 'online'
+                ? `Live · ${latency}`
+                : backendStatus === 'waking'
+                  ? 'Waking server...'
+                  : `Edge: ${latency}`}
+            </span>
           </div>
 
           <button

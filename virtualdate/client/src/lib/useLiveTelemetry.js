@@ -2,17 +2,21 @@ import { useState, useEffect } from 'react';
 
 /**
  * Real-world live network telemetry hook.
- * Measures real client round-trip latency to the edge CDN and tracks active
- * browser sessions across tabs using BroadcastChannel without any fabricated numbers.
+ * Measures real client round-trip latency to the edge CDN, wakes & monitors
+ * the backend API /api/health endpoint, and tracks active browser sessions
+ * across tabs using BroadcastChannel without any fabricated numbers.
  */
 export default function useLiveTelemetry() {
   const [latency, setLatency] = useState(null);
+  const [backendStatus, setBackendStatus] = useState('waking'); // 'online' | 'waking' | 'offline'
+  const [backendLatency, setBackendLatency] = useState(null);
   const [activeSessions, setActiveSessions] = useState(1);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
-  // Measure genuine network roundtrip time to edge origin
+  // Measure genuine network roundtrip time to edge origin & wake up backend API
   useEffect(() => {
     let mounted = true;
+    const apiBase = import.meta.env.VITE_API_URL || '/api';
 
     const pingEdge = async () => {
       try {
@@ -23,7 +27,6 @@ export default function useLiveTelemetry() {
         });
         const duration = Math.round(performance.now() - start);
         if (mounted) {
-          // Keep latency within realistic bounds (min 8ms)
           setLatency(Math.max(8, duration));
         }
       } catch (err) {
@@ -31,18 +34,56 @@ export default function useLiveTelemetry() {
       }
     };
 
-    pingEdge();
-    const interval = setInterval(pingEdge, 10000);
+    const pingBackend = async () => {
+      try {
+        const start = performance.now();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 55000);
 
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+        const res = await fetch(`${apiBase}/health`, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        const duration = Math.round(performance.now() - start);
+        if (mounted) {
+          if (res.ok) {
+            setBackendStatus('online');
+            setBackendLatency(duration);
+          } else {
+            setBackendStatus('offline');
+          }
+        }
+      } catch (err) {
+        if (mounted) setBackendStatus('offline');
+      }
+    };
+
+    pingEdge();
+    pingBackend();
+
+    const edgeInterval = setInterval(pingEdge, 15000);
+    // Keep backend warm while active on the landing page
+    const backendInterval = setInterval(pingBackend, 240000);
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      pingBackend();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setBackendStatus('offline');
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
     return () => {
       mounted = false;
-      clearInterval(interval);
+      clearInterval(edgeInterval);
+      clearInterval(backendInterval);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -57,12 +98,6 @@ export default function useLiveTelemetry() {
     const knownSessions = new Map();
     knownSessions.set(sessionId, Date.now());
 
-    const broadcastHeartbeat = () => {
-      knownSessions.set(sessionId, Date.now());
-      channel.postMessage({ type: 'heartbeat', sessionId });
-      pruneSessions();
-    };
-
     const pruneSessions = () => {
       const now = Date.now();
       for (const [id, lastSeen] of knownSessions.entries()) {
@@ -71,6 +106,12 @@ export default function useLiveTelemetry() {
         }
       }
       setActiveSessions(knownSessions.size);
+    };
+
+    const broadcastHeartbeat = () => {
+      knownSessions.set(sessionId, Date.now());
+      channel.postMessage({ type: 'heartbeat', sessionId });
+      pruneSessions();
     };
 
     channel.onmessage = (event) => {
@@ -102,10 +143,18 @@ export default function useLiveTelemetry() {
   return {
     latency: latency ? `${latency}ms` : '< 25ms',
     rawLatency: latency || 20,
+    backendStatus,
+    backendLatency,
     activeSessions,
     isOnline,
     encryption: '256-bit DTLS-SRTP',
     serverStorage: '0 Bytes (P2P)',
-    status: isOnline ? 'Edge Mesh Live' : 'Reconnecting',
+    status: !isOnline
+      ? 'Reconnecting'
+      : backendStatus === 'online'
+        ? 'API & Edge Mesh Live'
+        : backendStatus === 'waking'
+          ? 'Waking Server...'
+          : 'Edge Mesh Live',
   };
 }

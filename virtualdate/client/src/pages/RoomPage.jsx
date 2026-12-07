@@ -84,7 +84,8 @@ export default function RoomPage() {
         setRoom(data);
 
         // Check password protection
-        if (data.hasPassword && (!user || user._id !== data.createdBy?._id)) {
+        const creatorId = data.createdBy?._id || data.createdBy;
+        if (data.hasPassword && (!user || user._id !== creatorId)) {
           const unlockedKey = `unlocked_${roomId}`;
           const isUnlocked = sessionStorage.getItem(unlockedKey) === 'true';
           if (!isUnlocked) {

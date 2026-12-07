@@ -4,8 +4,8 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const LocalDb = require('../config/localDb');
 
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'fallback_secret_key_vd_2026', { expiresIn: '30d' });
+const generateToken = (id, extra = {}) => {
+  return jwt.sign({ id, ...extra }, process.env.JWT_SECRET || 'fallback_secret_key_vd_2026', { expiresIn: '30d' });
 };
 
 const isMongooseConnected = () => mongoose.connection.readyState === 1;
@@ -168,7 +168,10 @@ const guestLogin = async (req, res) => {
   try {
     const { username } = req.body;
     const guestUser = LocalDb.createGuestUser(username);
-    const token = generateToken(guestUser._id);
+    const token = generateToken(guestUser._id, {
+      username: guestUser.username,
+      isGuest: true,
+    });
     return res.status(200).json({
       _id: guestUser._id,
       username: guestUser.username,
